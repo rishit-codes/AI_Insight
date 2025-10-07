@@ -1,0 +1,11 @@
+fastapi[all]
+uvicorn
+sqlalchemy
+pydantic[email]
+python-dotenv
+passlib[bcrypt]
+python-jose[cryptography]
+psycopg2-binary
+starlette
+supabase
+gotrue
