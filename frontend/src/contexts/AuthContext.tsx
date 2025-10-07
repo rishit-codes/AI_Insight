@@ -11,8 +11,8 @@ interface User {
 
 interface AuthContextType {
   user: User | null;
-  login: (email: string, password: string) => Promise<void>;
-  signup: (name: string, email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<boolean>;
+  signup: (name: string, email: string, password: string) => Promise<boolean>;
   logout: () => void;
   isLoading: boolean;
 }
@@ -25,65 +25,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    // Check if user is logged in on mount
-    const checkAuth = async () => {
-      const token = localStorage.getItem('token');
-      if (token) {
-        try {
-          const response = await fetch('/api/auth/verify', {
-            headers: {
-              'Authorization': `Bearer ${token}`
-            }
-          });
-          if (response.ok) {
-            const data = await response.json();
-            setUser(data.user);
-          } else {
-            localStorage.removeItem('token');
-          }
-        } catch (error) {
-          localStorage.removeItem('token');
-        }
+    const token = localStorage.getItem('token');
+    if (token) {
+      // Decode token to get user info (simplified)
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1]));
+        setUser({ id: payload.id, email: payload.email, name: payload.name });
+      } catch (error) {
+        localStorage.removeItem('token');
       }
-      setIsLoading(false);
-    };
-    checkAuth();
+    }
+    setIsLoading(false);
   }, []);
 
-  const login = async (email: string, password: string) => {
-    const response = await fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Login failed');
+  const login = async (email: string, password: string): Promise<boolean> => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_FASTAPI_URL || 'http://127.0.0.1:8000'}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        localStorage.setItem('token', data.access_token || 'dummy-token');
+        setUser({ id: data.user?.id?.toString() || '1', email: data.user?.email || email, name: data.user?.name || email });
+        router.push('/dashboard');
+        return true;
+      }
+      return false;
+    } catch (error) {
+      return false;
     }
-
-    const data = await response.json();
-    localStorage.setItem('token', data.token);
-    setUser(data.user);
-    router.push('/dashboard');
   };
 
-  const signup = async (name: string, email: string, password: string) => {
-    const response = await fetch('/api/auth/signup', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, password })
-    });
-
-    if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Signup failed');
+  const signup = async (name: string, email: string, password: string): Promise<boolean> => {
+    try {
+      const response = await fetch(`${process.env.NEXT_PUBLIC_FASTAPI_URL || 'http://127.0.0.1:8000'}/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password }),
+      });
+      
+      if (response.ok) {
+        const data = await response.json();
+        localStorage.setItem('token', 'dummy-token');
+        setUser({ id: data.id.toString(), email: data.email, name: data.name });
+        router.push('/dashboard');
+        return true;
+      }
+      return false;
+    } catch (error) {
+      return false;
     }
-
-    const data = await response.json();
-    localStorage.setItem('token', data.token);
-    setUser(data.user);
-    router.push('/dashboard');
   };
 
   const logout = () => {
@@ -92,17 +86,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push('/login');
   };
 
-  return (
-    <AuthContext.Provider value={{ user, login, signup, logout, isLoading }}>
-      {children}
-    </AuthContext.Provider>
-  );
-}
+  const value = { user, login, signup, logout, isLoading };
 
-export function useAuth() {
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
-}
+};
+
