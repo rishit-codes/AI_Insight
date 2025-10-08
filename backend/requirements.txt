@@ -9,3 +9,6 @@ psycopg2-binary
 starlette
 supabase
 gotrue
+pandas 
+numpy
+scikit-learn
